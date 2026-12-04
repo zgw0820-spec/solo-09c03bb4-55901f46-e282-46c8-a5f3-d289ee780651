@@ -1,5 +1,6 @@
 services:
-  # 样例交换机：PySNMP SNMPv2c 代理（161/udp）+ 故障注入控制面（8080/tcp）
+  # 样例交换机：PySNMP SNMPv2c 代理（161/udp）+ 真实 UDP 业务探针（9999/udp）
+  # + 故障注入控制面（8080/tcp）
   sample-switch:
     build:
       context: .
@@ -10,10 +11,13 @@ services:
       SNMP_BIND_HOST: "0.0.0.0"
       SNMP_BIND_PORT: "161"
       SNMP_COMMUNITY: "public"
+      PROBE_BIND_HOST: "0.0.0.0"
+      PROBE_BIND_PORT: "9999"
       CTRL_HOST: "0.0.0.0"
       CTRL_PORT: "8080"
     ports:
       - "1161:161/udp"
+      - "19999:9999/udp"
       - "18080:8080/tcp"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).status==200 else 1)"]
@@ -22,7 +26,7 @@ services:
       retries: 5
       start_period: 3s
 
-  # 单端口诊断 API
+  # 单端口诊断 + 核验 API
   diag-api:
     build:
       context: .
@@ -39,5 +43,9 @@ services:
       SNMP_RETRIES: "0"
       DIAG_TIMEOUT: "6.0"
       DIAG_INTERVAL: "1.0"
+      # /verify/port 默认值：总时限 6s、UDP 等待 1.5s、探针端口 9999
+      VERIFY_TIMEOUT: "6.0"
+      UDP_WAIT: "1.5"
+      PROBE_PORT: "9999"
     ports:
       - "18000:8000/tcp"

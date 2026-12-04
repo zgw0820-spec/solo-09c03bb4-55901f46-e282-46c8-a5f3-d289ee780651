@@ -43,6 +43,11 @@ class SwitchState:
         self._last_state_change = 0
         # 模拟慢回包：read_oids 进入前 sleep 的秒数
         self.response_delay = 0.0
+        # 业务 UDP 探针应答开关：可单独停掉业务回包（SNMP 通道不受影响），
+        # 用于复现「上联口 SNMP 显示 UP，但业务探针无回包」。
+        self._business_replies_enabled = True
+        self._probe_requests = 0
+        self._probe_replies = 0
 
     # ------------------------------------------------------------ 后台节拍
 
@@ -95,6 +100,37 @@ class SwitchState:
         with self._lock:
             self.response_delay = max(0.0, float(seconds))
             return {"response_delay": self.response_delay}
+
+    # ------------------------------------------------------------ 业务 UDP 探针
+
+    def set_business_replies(self, enabled: bool) -> dict:
+        """单独打开/关闭业务 UDP 探针回包（不影响 SNMP 与链路状态）。"""
+        with self._lock:
+            self._business_replies_enabled = bool(enabled)
+            return {"business_replies_enabled": self._business_replies_enabled}
+
+    def probe_gate(self, if_index: int) -> tuple[bool, int, int]:
+        """UDP 探针线程调用：返回 (是否允许回包, 当前 operStatus, 虚拟 uptime_cs)。
+
+        只有目标端口就是本模拟器端口、链路 up 且业务回包开关打开时才应答；
+        其余情况（含业务回包被单独停掉）一律静默丢弃，模拟业务面无回包。
+        """
+        with self._lock:
+            oper_status = self._oper_status
+            allowed = (
+                self._business_replies_enabled
+                and oper_status == 1
+                and if_index == self.if_index
+            )
+            return allowed, oper_status, self._uptime_cs
+
+    def note_probe_received(self) -> None:
+        with self._lock:
+            self._probe_requests += 1
+
+    def note_probe_replied(self) -> None:
+        with self._lock:
+            self._probe_replies += 1
 
     # ------------------------------------------------------------ SNMP 读取
 
@@ -157,4 +193,7 @@ class SwitchState:
             "last_state_change": self._last_state_change,
             "boot_generation": self.boot_generation,
             "response_delay": self.response_delay,
+            "business_replies_enabled": self._business_replies_enabled,
+            "probe_requests": self._probe_requests,
+            "probe_replies": self._probe_replies,
         }

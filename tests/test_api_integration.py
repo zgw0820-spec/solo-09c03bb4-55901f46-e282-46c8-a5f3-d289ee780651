@@ -55,14 +55,16 @@ def switch_port():
 
 @pytest.fixture()
 def client():
-    # 每个用例清空全局基线存储，避免不同动态端口的基线互相干扰
-    from app.main import store
+    # 每个用例清空全局基线存储与近期 SNMP 读数缓存，避免不同动态端口/用例互相干扰
+    from app.main import recent_readings, store
     store._data.clear()
     store._locks.clear()
+    recent_readings._records.clear()
     with TestClient(app) as c:
         yield c
     store._data.clear()
     store._locks.clear()
+    recent_readings._records.clear()
 
 
 def _diag(client, port, **overrides):
