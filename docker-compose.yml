@@ -1,0 +1,43 @@
+services:
+  # 样例交换机：PySNMP SNMPv2c 代理（161/udp）+ 故障注入控制面（8080/tcp）
+  sample-switch:
+    build:
+      context: .
+      dockerfile: switch/Dockerfile
+    image: snmp-port-diag/sample-switch:dev
+    container_name: sample-switch
+    environment:
+      SNMP_BIND_HOST: "0.0.0.0"
+      SNMP_BIND_PORT: "161"
+      SNMP_COMMUNITY: "public"
+      CTRL_HOST: "0.0.0.0"
+      CTRL_PORT: "8080"
+    ports:
+      - "1161:161/udp"
+      - "18080:8080/tcp"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).status==200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+
+  # 单端口诊断 API
+  diag-api:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    image: snmp-port-diag/api:dev
+    container_name: diag-api
+    depends_on:
+      sample-switch:
+        condition: service_healthy
+    environment:
+      SNMP_COMMUNITY: "public"
+      SNMP_PORT: "161"
+      SNMP_TIMEOUT: "1.0"
+      SNMP_RETRIES: "0"
+      DIAG_TIMEOUT: "6.0"
+      DIAG_INTERVAL: "1.0"
+    ports:
+      - "18000:8000/tcp"
